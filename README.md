@@ -1,4 +1,4 @@
-# FastAccept 3.1
+# FastAccept
 
 Android ride scanning with server-managed accounts and access. Administrators manage access manually. The server and dashboard are in `server/`.
 
@@ -18,9 +18,9 @@ Open the HTTPS address in a browser and sign in as the administrator. Users can 
 
 ## Android
 
-Build `:app:assemblePerformance` with JDK 17 and Android SDK 34. The APK requires the actual HTTPS server address. The Android app connects to the configured FastAccept server automatically. Sign in, refresh access, configure ride rules, enable the accessibility service and start scanning. Scanning is paused on process restart. The server is not contacted during click dispatch.
+Build `:app:assemblePerformance` with JDK 17 and Android SDK 36. The APK requires the actual HTTPS server address. The Android app connects to the configured FastAccept server automatically. Sign in, refresh access, configure ride rules, enable the accessibility service and start scanning. Scanning is paused on process restart. The server is not contacted during click dispatch.
 
-The performance build in this workspace uses the local debug signing key for installation. Configure a protected release signing key before distributing to users. The app stores the session token in app-private preferences. Use device security and review token storage for your deployment requirements.
+Local performance builds fall back to debug signing when FASTACCEPT_KEYSTORE is unset. Distribute only release-signed APKs. The app stores the session token in app-private preferences. Use device security and review token storage for your deployment requirements.
 
 Click logs include event-to-dispatch time and retries for the same card within a five-second window. Android reporting a successful action does not establish that Rapido booked the ride. Live end-to-end timing and the under-50 ms target require a real offer and confirmation on the phone.
 
@@ -44,8 +44,8 @@ After deployment, open the service's HTTPS URL, sign in as the administrator and
 
 The redesigned Android UI is separate from the scanner. Home contains the scanning control and ride rules, Activity shows uploaded click history, and Settings contains account and diagnostic controls.
 
-The Android update checker checks the latest public GitHub release on startup and every six hours while the process runs. It downloads a newer APK in the background and verifies the package, version and signing certificate. Users approve Android's installation prompt and, if needed, the install-from-this-source permission. Required releases pause scanning until the user installs a compatible update.
+The Android update checker checks the latest public GitHub release on startup and every six hours while the process runs. Users tap Download update to open the release APK in their browser. Android handles installation and signature checks. Required releases pause scanning until the user installs a compatible update.
 
 Before enabling releases, configure repository Actions secrets `FASTACCEPT_KEYSTORE_BASE64`, `FASTACCEPT_STORE_PASSWORD`, `FASTACCEPT_KEY_ALIAS`, and `FASTACCEPT_KEY_PASSWORD`. Set repository variable `FASTACCEPT_SIGNING_SHA256` to the signing certificate's SHA-256 fingerprint. Keep the signing key backed up securely. Existing v3.2 test installs use the local debug key. A new distribution key requires a one-time uninstall and reinstall for those devices. Future releases must keep the same distribution key. The workflow intentionally stops without signing credentials.
 
-Increase `versionCode` and `versionName` in `app/build.gradle.kts` before tagging. Push `v3.3` for an optional update or `v3.3-required` for a required update matching versionName 3.3. The workflow builds, tests and publishes the signed APK and update manifest. Required version floors carry forward into later releases. No release is published by a normal merge. Review the Actions run before distributing a tag.
+Increase `versionCode` and `versionName` in `app/build.gradle.kts`. To release on merge, change `.github/android-release-tag` in the same PR. Use `v3.3.6` for an optional release or append `-required` for a mandatory one. On merge to main, GitHub tests and builds the signed APK, tags the merged commit and publishes the APK and update manifest. Other merges skip publishing. Manual tag pushes remain supported. Required version floors carry forward.

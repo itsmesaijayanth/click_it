@@ -1,0 +1,24 @@
+<resources>
+    <style name="FastAcceptTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#F4F7FA</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowBackground">#F4F7FA</item>
+        <item name="android:colorAccent">#1765C1</item>
+        <item name="android:fontFamily">@font/arimo_regular</item>
+    </style>
+    <style name="RulesTheme" parent="Theme.MaterialComponents.Light">
+        <item name="sliderStyle">@style/RuleSlider</item>
+    </style>
+    <style name="RuleSlider" parent="Widget.MaterialComponents.Slider">
+        <item name="trackColorActive">#1765C1</item>
+        <item name="trackColorInactive">#DCE6F1</item>
+        <item name="thumbColor">#FFFFFF</item>
+        <item name="thumbStrokeColor">#1765C1</item>
+        <item name="thumbStrokeWidth">2dp</item>
+        <item name="thumbRadius">10dp</item>
+        <item name="trackHeight">5dp</item>
+        <item name="labelBehavior">gone</item>
+    </style>
+</resources>

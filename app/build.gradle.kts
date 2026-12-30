@@ -4,13 +4,13 @@ plugins {
 }
 android {
     namespace = "com.example.fastaccept"
-    compileSdk = 34
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.example.fastaccept"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 15
-        versionName = "3.3.1"
+        targetSdk = 36
+        versionCode = 20
+        versionName = "3.3.6"
     }
     val distributionStore = System.getenv("FASTACCEPT_KEYSTORE")
     if (distributionStore != null) {
@@ -37,5 +37,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation("com.google.android.material:material:1.12.0")
     testImplementation("junit:junit:4.13.2")
 }
