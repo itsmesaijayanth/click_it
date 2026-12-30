@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 object Account {
+    private const val SERVER = "https://fastaccept-api.onrender.com"
     private val executor = Executors.newSingleThreadExecutor()
     private val uploads = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var uploadToken: String? = null
@@ -21,14 +22,18 @@ object Account {
     private fun prefs(c: Context) = c.getSharedPreferences("account", Context.MODE_PRIVATE)
     @Synchronized fun load(c: Context) {
         if (loaded) return
+        val oldServer = prefs(c).getString("url", null)
+        if (oldServer != null && oldServer != SERVER) {
+            prefs(c).edit().remove("token").remove("activity_queue").remove("url").putLong("until", 0).apply()
+        }
         until = prefs(c).getLong("until", 0)
         uploadToken = prefs(c).getString("token", null)
-        uploadBase = endpoint(c)
+        uploadBase = endpoint()
         uploads.scheduleWithFixedDelay({ runCatching { flush(c.applicationContext) } }, 30, 30, TimeUnit.SECONDS)
         loaded = true
     }
     fun active() = System.currentTimeMillis() < until
-    fun endpoint(c: Context) = prefs(c).getString("url", "").orEmpty()
+    fun endpoint() = SERVER
     private fun request(base: String, path: String, token: String?, body: JSONObject? = null): JSONObject {
         val url = URL(base + path)
         require(url.protocol == "https" && url.host.isNotBlank() && url.userInfo == null && url.query == null && url.ref == null)
@@ -48,15 +53,15 @@ object Account {
             return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally { conn.disconnect() }
     }
-    fun login(c: Context, address: String, email: String, password: String, register: Boolean, done: (String) -> Unit) {
-        val base = address.trim().trimEnd('/')
+    fun login(c: Context, email: String, password: String, register: Boolean, done: (String) -> Unit) {
+        val base = SERVER
         executor.execute {
             try {
                 val token = request(base, if (register) "/register" else "/login", null,
                     JSONObject().put("email", email).put("password", password)).getString("token")
                 val me = request(base, "/me", token)
                 synchronized(this) {
-                    prefs(c).edit().putString("url", base).putString("token", token).putLong("until", 0).apply()
+                    prefs(c).edit() .putString("url", base).putString("token", token).putLong("until", 0).apply()
                     until = 0
                     uploadBase = base
                     uploadToken = token
@@ -75,7 +80,7 @@ object Account {
     }
     fun refresh(c: Context, force: Boolean = false, done: ((String) -> Unit)? = null) {
         val token = prefs(c).getString("token", null) ?: return
-        val base = endpoint(c)
+        val base = endpoint()
         if (!force && System.currentTimeMillis() - lastRefresh < 60000) return
         if (!refreshing.compareAndSet(false, true)) return
         executor.execute {
@@ -146,7 +151,7 @@ object Account {
 
     @Synchronized fun logout(c: Context) {
         val token = prefs(c).getString("token", null)
-        val base = endpoint(c)
+        val base = endpoint()
         until = 0
         uploadToken = null
         uploadBase = ""
