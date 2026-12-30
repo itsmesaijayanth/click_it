@@ -18,6 +18,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;34.0.0
+          log-accepted-android-sdk-licenses: false
       - name: Validate tag and signing configuration
         env:
           KEYSTORE_BASE64: ${{ secrets.FASTACCEPT_KEYSTORE_BASE64 }}
@@ -57,7 +60,6 @@ jobs:
           FASTACCEPT_KEY_PASSWORD: ${{ secrets.FASTACCEPT_KEY_PASSWORD }}
         run: |
           export FASTACCEPT_KEYSTORE="$RUNNER_TEMP/signing.jks"
-          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
           chmod +x gradlew
           ./gradlew :app:testPerformanceUnitTest :app:assemblePerformance
       - name: Prepare release
