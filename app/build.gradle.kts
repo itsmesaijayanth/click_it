@@ -9,13 +9,22 @@ android {
         applicationId = "com.example.fastaccept"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "3.2"
+        versionCode = 14
+        versionName = "3.3"
+    }
+    val distributionStore = System.getenv("FASTACCEPT_KEYSTORE")
+    if (distributionStore != null) {
+        signingConfigs.create("distribution") {
+            storeFile = file(distributionStore)
+            storePassword = System.getenv("FASTACCEPT_STORE_PASSWORD") ?: error("Missing store password")
+            keyAlias = System.getenv("FASTACCEPT_KEY_ALIAS") ?: error("Missing key alias")
+            keyPassword = System.getenv("FASTACCEPT_KEY_PASSWORD") ?: error("Missing key password")
+        }
     }
     buildTypes {
         create("performance") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (distributionStore != null) "distribution" else "debug")
             isDebuggable = false
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

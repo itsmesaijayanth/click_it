@@ -39,3 +39,13 @@ The click result records Android's action response. Rapido booking confirmation 
 The repository root contains `render.yaml`. Connect the repository in Render and create a Blueprint from that file. Set the two secret administrator environment variables in Render. The Blueprint uses a Free web service and requires `DATABASE_URL` from a PostgreSQL provider. Neon offers a Free plan with usage limits. Render Free services spin down when idle. Set the database URL as a secret environment variable.
 
 After deployment, open the service's HTTPS URL, sign in as the administrator and grant the first user access. Enter the same HTTPS URL in the Android app. The health endpoint is `/health`. Configure rate limiting at the public edge before opening registration to the public.
+
+## Android releases and updates
+
+The redesigned Android UI is separate from the scanner. Home contains the scanning control and ride rules, Activity shows uploaded click history, and Settings contains account and diagnostic controls.
+
+The Android update checker checks the latest public GitHub release on startup and every six hours while the process runs. It downloads a newer APK in the background and verifies the package, version and signing certificate. Users approve Android's installation prompt and, if needed, the install-from-this-source permission. Required releases pause scanning until the user installs a compatible update.
+
+Before enabling releases, configure repository Actions secrets `FASTACCEPT_KEYSTORE_BASE64`, `FASTACCEPT_STORE_PASSWORD`, `FASTACCEPT_KEY_ALIAS`, and `FASTACCEPT_KEY_PASSWORD`. Set repository variable `FASTACCEPT_SIGNING_SHA256` to the signing certificate's SHA-256 fingerprint. Keep the signing key backed up securely. Existing v3.2 test installs use the local debug key. A new distribution key requires a one-time uninstall and reinstall for those devices. Future releases must keep the same distribution key. The workflow intentionally stops without signing credentials.
+
+Increase `versionCode` and `versionName` in `app/build.gradle.kts` before tagging. Push `v3.3` for an optional update or `v3.3-required` for a required update matching versionName 3.3. The workflow builds, tests and publishes the signed APK and update manifest. Required version floors carry forward into later releases. No release is published by a normal merge. Review the Actions run before distributing a tag.

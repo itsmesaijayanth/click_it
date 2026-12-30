@@ -30,7 +30,7 @@ class MainActivity : Activity() {
     private var section = "Home"
     private var status: TextView? = null
     private var run: Button? = null
-    private var resumeCheck = false
+    private var shownUpdate = false
     private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
     private fun shape(color: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
         setColor(color)
@@ -82,6 +82,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Config.load(this)
         Account.load(this)
+        Updates.init(this)
         render()
     }
     private fun render() {
@@ -98,6 +99,12 @@ class MainActivity : Activity() {
         if (!Account.signedIn(this)) {
             signIn()
             return
+        }
+        if (Updates.available) {
+            val update = panel(page, 0xffe5f0ff.toInt())
+            text(update, if (Updates.required()) "Update required" else "Update available", 17, blue, true)
+            button(update, "Install update") { Updates.install(this) }
+            gap(page)
         }
         when (section) {
             "Home" -> home()
@@ -151,7 +158,9 @@ class MainActivity : Activity() {
         text(scan, "Watch for matching ride offers.", 14, ink)
         gap(scan, 10)
         run = button(scan, "Start scanning", teal) {
-            if (!Config.enabled && FastAcceptService.instance == null)
+            if (!Config.enabled && Updates.required())
+                Toast.makeText(this, "Install the required update first", Toast.LENGTH_LONG).show()
+            else if (!Config.enabled && FastAcceptService.instance == null)
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             else if (!Config.enabled && !Account.active())
                 Toast.makeText(this, "Access is inactive. Refresh access in Settings.", Toast.LENGTH_LONG).show()
@@ -169,17 +178,35 @@ class MainActivity : Activity() {
         gap(page, 18)
         text(page, "Recent activity", 19, ink, true)
         val recent = panel(page)
-        text(recent, "View your latest ride activity and latency.", 14, muted)
+        val latest = text(recent, "Loading recent activity…", 14, muted)
+        val currentPage = page
+        Account.activity(this) { rows ->
+            runOnUiThread {
+                if (page !== currentPage) return@runOnUiThread
+                latest.text = when {
+                    rows == null -> "Activity is currently unavailable."
+                    rows.length() == 0 -> "No ride activity yet."
+                    else -> {
+                        val row = rows.getJSONObject(0)
+                        val fare = (row.getLong("base_paise") + row.getLong("bonus_paise")) / 100.0
+                        val latency = if (row.isNull("latency_us")) "" else " · ${row.getLong("latency_us") / 1000.0} ms"
+                        "₹${"%.2f".format(java.util.Locale.US, fare)} · ${row.getDouble("trip_km")} km$latency"
+                    }
+                }
+            }
+        }
         link(recent, "View activity") { section = "Activity"; render() }
     }
     private fun updateStatus() {
         status?.text = when {
             !Account.active() -> "Access inactive"
             FastAcceptService.instance == null -> "Accessibility required"
+            Updates.required() -> "Update required"
             Config.enabled -> if (Config.preview) "Preview active" else "Scanning active"
             else -> "Scanning paused"
         }
         run?.text = when {
+            Updates.required() -> "Update required"
             Config.enabled -> "Pause scanning"
             FastAcceptService.instance == null -> "Enable accessibility"
             else -> "Start scanning"
@@ -238,6 +265,11 @@ class MainActivity : Activity() {
         }
         link(diagnostics, "Clear local statistics") { LogStore.clear() }
         gap(page)
+        link(page, "Check for updates") {
+            Updates.checkNow(this)
+            Toast.makeText(this, "Checking for updates", Toast.LENGTH_SHORT).show()
+        }
+        gap(page)
         link(page, "Sign out") {
             Config.setEnabled(this, false)
             Account.logout(this)
@@ -282,11 +314,16 @@ class MainActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             updateStatus()
+            if (Updates.available != shownUpdate) {
+                shownUpdate = Updates.available
+                if (Account.signedIn(this@MainActivity)) render()
+            }
             handler.postDelayed(this, 1000)
         }
     }
     override fun onResume() {
         super.onResume()
+        Updates.init(this)
         Account.refresh(this, true) { runOnUiThread { updateStatus() } }
         handler.removeCallbacks(refresh)
         refresh.run()
