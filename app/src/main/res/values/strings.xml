@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">FastAccept</string>
+    <string name="service_description">Finds ride cards matching your configured fare and distance rules.</string>
+</resources>

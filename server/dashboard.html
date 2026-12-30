@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FastAccept accounts</title>
+<style>body{font:16px system-ui;background:#f3f5f8;color:#192638;margin:0}main{max-width:850px;margin:36px auto;padding:24px;background:white;border-radius:12px}input,button{font:inherit;padding:10px;margin:5px;border:1px solid #b4c1d0;border-radius:6px}button{cursor:pointer;background:#e8efff}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd}#message{color:#344c87;white-space:pre-wrap}</style>
+<main><h1>FastAccept accounts</h1>
+<section id="auth"><input id="email" type="email" placeholder="Email" autocomplete="username"><input id="password" type="password" placeholder="Password (12+ characters)" autocomplete="current-password"><button onclick="signin(false)">Sign in</button><button onclick="signin(true)">Register</button></section>
+<section id="account" hidden><h2 id="identity"></h2><p id="status"></p><button onclick="myActivity()">My ride activity</button><button onclick="signout()">Sign out</button><div id="mine"></div></section>
+<section id="admin" hidden><h2>Users</h2><button onclick="loadAdmin()">Refresh</button><table><thead><tr><th>Email</th><th>Access</th><th>Manage</th></tr></thead><tbody id="rows"></tbody></table><h2>Ride activity</h2><select id="filter" onchange="showActivity()"></select><button onclick="loadActivity()">Refresh activity</button><div id="activity"></div></section>
+<p id="message" role="status"></p></main>
+<script>
+let token=sessionStorage.getItem('token');
+const el=id=>document.getElementById(id);
+async function api(path,method='GET',body){
+ const headers={'Content-Type':'application/json'}; if(token)headers.Authorization='Bearer '+token;
+ const r=await fetch(path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
+ const data=await r.json(); if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed'); return data;
+}
+function message(e){el('message').textContent=e.message||e}
+async function signin(register){try{const data=await api(register?'/register':'/login','POST',{email:el('email').value,password:el('password').value});token=data.token;sessionStorage.setItem('token',token);el('password').value='';await show()}catch(e){message(e)}}
+async function show(){const u=await api('/me');el('auth').hidden=true;el('account').hidden=false;el('identity').textContent=u.email;el('status').textContent=u.active?'Active until '+new Date(u.access_until*1000).toLocaleString():'Access inactive';el('admin').hidden=!u.admin;if(u.admin)await loadAdmin()}
+async function signout(){try{await api('/logout','POST')}catch(e){}token=null;sessionStorage.removeItem('token');location.href='/'}
+async function manage(id,body){try{await api('/admin/users/'+id,'PATCH',body);await loadAdmin()}catch(e){message(e)}}
+async function loadAdmin(){try{const users=await api('/admin/users');el('rows').replaceChildren();for(const u of users){const row=el('rows').insertRow();row.insertCell().textContent=u.email;row.insertCell().textContent=u.suspended?'Suspended':u.active?'Active':'Inactive';const cell=row.insertCell();for(const [label,fn] of [[u.suspended?'Restore':'Suspend',()=>manage(u.id,{suspended:!u.suspended})],['Grant 30 days',()=>manage(u.id,{access_until:Math.floor(Date.now()/1000)+2592000})],['Revoke access',()=>manage(u.id,{access_until:0})]]){const b=document.createElement('button');b.textContent=label;b.onclick=fn;cell.append(b)}}}catch(e){message(e)}}
+let activityRows=[];
+function renderActivity(target,rows,admin){
+ const root=el(target);root.replaceChildren();
+ if(!rows.length){root.textContent='No ride activity recorded.';return}
+ const table=document.createElement('table');
+ const head=table.createTHead().insertRow();
+ for(const title of [...(admin?['User']:[]),'Recorded','Fare','Pickup','Trip','Dispatch','Latency']){const th=document.createElement('th');th.textContent=title;head.append(th)}
+ const body=table.createTBody();
+ for(const r of rows){const row=body.insertRow();const cells=[...(admin?[r.email]:[]),new Date(r.recorded*1000).toLocaleString(),'₹'+((r.base_paise+r.bonus_paise)/100).toFixed(2),r.pickup_km+' km',r.trip_km+' km',r.status==='dispatched'?'Click dispatched':'Click failed',r.latency_us==null?'—':(r.latency_us/1000).toFixed(1)+' ms'];for(const v of cells)row.insertCell().textContent=v}
+ root.append(table);
+}
+async function myActivity(){try{renderActivity('mine',await api('/activity'),false)}catch(e){message(e)}}
+async function loadActivity(){try{
+ activityRows=await api('/admin/activity');const filter=el('filter');const previous=filter.value;
+ filter.replaceChildren(new Option('All users',''));
+ for(const [id,email] of new Map(activityRows.map(r=>[r.user_id,r.email])))filter.add(new Option(email,String(id)));
+ if([...filter.options].some(o=>o.value===previous))filter.value=previous;showActivity()
+}catch(e){message(e)}}
+function showActivity(){const id=el('filter').value;renderActivity('activity',activityRows.filter(r=>!id||String(r.user_id)===id),true)}
+if(token)show().catch(()=>{token=null;sessionStorage.removeItem('token')});
+</script></html>
