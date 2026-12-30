@@ -12,7 +12,7 @@ From the server directory run
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Set `FASTACCEPT_DB` to a persistent writable SQLite file path. Put the server behind an HTTPS reverse proxy with a valid certificate. Configure login and registration rate limits at the proxy, restrict direct access to the application port, and back up the database securely. The default SQLite deployment is intended for a single server instance.
+Set `DATABASE_URL` to your PostgreSQL connection string, including TLS for hosted databases. Put the server behind an HTTPS reverse proxy with a valid certificate. Configure login and registration rate limits at the proxy, restrict direct access to the application port, and back up the database securely. The application uses PostgreSQL for all persistent data.
 
 Open the HTTPS address in a browser and sign in as the administrator. Users can register in the Android app or web page. Grant an access expiry in the dashboard, suspend or restore users, or revoke access. Suspension invalidates server sessions immediately. An Android access lease lasts at most five minutes and refreshes in the background, so revocation can take up to five minutes on a disconnected phone.
 
@@ -36,6 +36,6 @@ The click result records Android's action response. Rapido booking confirmation 
 
 ## Render deployment
 
-The repository root contains `render.yaml`. Connect the repository in Render and create a Blueprint from that file. Set the two secret administrator environment variables in Render. The Blueprint uses a paid Starter web service and a 1 GB persistent disk mounted at `/var/data` for SQLite. Review the plan and cost before creating resources.
+The repository root contains `render.yaml`. Connect the repository in Render and create a Blueprint from that file. Set the two secret administrator environment variables in Render. The Blueprint uses a Free web service and requires `DATABASE_URL` from a PostgreSQL provider. Neon offers a Free plan with usage limits. Render Free services spin down when idle. Set the database URL as a secret environment variable.
 
 After deployment, open the service's HTTPS URL, sign in as the administrator and grant the first user access. Enter the same HTTPS URL in the Android app. The health endpoint is `/health`. Configure rate limiting at the public edge before opening registration to the public.
