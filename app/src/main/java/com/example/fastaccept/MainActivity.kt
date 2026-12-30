@@ -4,140 +4,292 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
+import android.view.View
 import android.widget.*
 
 class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var logs: TextView
-    private lateinit var runButton: Button
+    private val bg = 0xfff4f7fa.toInt()
+    private val ink = 0xff16283b.toInt()
+    private val muted = 0xff5e7183.toInt()
+    private val blue = 0xff1765c1.toInt()
+    private val teal = 0xff087f6d.toInt()
+    private val white = Color.WHITE
+    private val border = 0xffdde5ec.toInt()
     private val handler = Handler(Looper.getMainLooper())
-    private val refresh = object : Runnable {
-        override fun run() {
-            val service = if (FastAcceptService.instance != null) "connected" else "OFF"
-            status.text = "Service: $service  |  ${if (Config.enabled) "RUNNING" else "PAUSED"}  |  " +
-                if (Config.preview) "Preview" else "Live clicks"
-            status.append("\n" + LogStore.summary())
-            runButton.text = if (Config.enabled) "Pause scanning" else "Start scanning"
-            val latest = LogStore.recent()
-            if (logs.text.toString() != latest) logs.text = latest
-            handler.postDelayed(this, 1000)
-        }
+    private lateinit var page: LinearLayout
+    private lateinit var root: LinearLayout
+    private var section = "Home"
+    private var status: TextView? = null
+    private var run: Button? = null
+    private var resumeCheck = false
+    private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
+    private fun shape(color: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        stroke?.let { setStroke(dp(1), it) }
     }
-
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun text(parent: LinearLayout, value: String, size: Int, color: Int = ink, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(3), 0, dp(3))
+        }.also { parent.addView(it) }
+    private fun gap(parent: LinearLayout, height: Int = 12) {
+        parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
+    }
+    private fun panel(parent: LinearLayout, color: Int = white): LinearLayout = column().apply {
+        background = shape(color, 16, border)
+        setPadding(dp(16), dp(13), dp(16), dp(13))
+    }.also { parent.addView(it) }
+    private fun button(parent: LinearLayout, label: String, color: Int = blue, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(color, 12)
+            minHeight = dp(46)
+            setOnClickListener { action() }
+        }.also { parent.addView(it, LinearLayout.LayoutParams(-1, dp(48))) }
+    private fun link(parent: LinearLayout, label: String, action: () -> Unit) =
+        text(parent, label, 15, blue, true).apply {
+            setPadding(0, dp(10), 0, dp(10))
+            setOnClickListener { action() }
+        }
+    private fun field(parent: LinearLayout, label: String, value: String, type: Int): EditText {
+        text(parent, label, 14, muted)
+        return EditText(this).apply {
+            inputType = type
+            setSingleLine()
+            setText(value)
+            setTextColor(ink)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = shape(white, 10, border)
+        }.also { parent.addView(it, LinearLayout.LayoutParams(-1, dp(48))) }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Config.load(this)
         Account.load(this)
-        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(24))
+        render()
+    }
+    private fun render() {
+        status = null
+        run = null
+        root = column().apply { setBackgroundColor(bg) }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        page = column().apply { setPadding(dp(18), dp(14), dp(18), dp(20)) }
+        scroll.addView(page)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        text(page, "●  FastAccept", 20, blue, true)
+        gap(page, 12)
+        if (!Account.signedIn(this)) {
+            signIn()
+            return
         }
-        fun label(value: String, size: Float = 14f, bold: Boolean = false) = TextView(this).apply {
-            text = value
-            textSize = size
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-        }.also { box.addView(it) }
-        fun button(value: String, action: () -> Unit) = Button(this).apply {
-            text = value
-            setOnClickListener { action() }
-        }.also { box.addView(it) }
-        fun field(title: String, value: String?, numeric: Boolean = true): EditText {
-            label(title)
-            return EditText(this).apply {
-                setSingleLine()
-                inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                    else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                setText(value.orEmpty())
-            }.also { box.addView(it) }
+        when (section) {
+            "Home" -> home()
+            "Activity" -> activity()
+            "Settings" -> settings()
+            "Ride rules" -> rules()
         }
-        fun toggle(title: String, checked: Boolean, change: (Boolean) -> Unit) =
-            Switch(this).apply {
-                text = title
-                isChecked = checked
-                setOnCheckedChangeListener { _, value -> change(value) }
-            }.also { box.addView(it) }
-
-        label("FastAccept v3.2", 24f, true)
-        val email = field("Email", "", false)
-        val password = field("Password", "", false).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val nav = LinearLayout(this).apply {
+            setBackgroundColor(white)
+            setPadding(dp(8), dp(4), dp(8), dp(8))
         }
-        val accountStatus = label(if (Account.active()) "Access active" else "Sign in to check access")
-        fun signIn(register: Boolean) {
-            Account.login(this, email.text.toString(), password.text.toString(), register) { result ->
+        for (name in listOf("Home", "Activity", "Settings")) {
+            nav.addView(Button(this).apply {
+                text = name
+                isAllCaps = false
+                setTextColor(if (section == name || section == "Ride rules" && name == "Settings") blue else muted)
+                background = shape(white, 8)
+                setOnClickListener { section = name; render() }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        root.addView(nav)
+        updateStatus()
+    }
+    private fun signIn() {
+        text(page, "Welcome to FastAccept", 27, ink, true)
+        text(page, "Sign in to manage your ride scanning.", 15, muted)
+        gap(page, 20)
+        val email = field(page, "Email", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        gap(page, 12)
+        val password = field(page, "Password", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        gap(page, 18)
+        val message = text(page, "", 14, muted)
+        fun submit(register: Boolean) {
+            Account.login(this, email.text.toString().trim(), password.text.toString(), register) { result ->
                 runOnUiThread {
                     password.text.clear()
-                    accountStatus.text = result
-                    Account.refresh(this, true) { runOnUiThread { accountStatus.text = it } }
+                    if (Account.signedIn(this)) { section = "Home"; render() }
+                    else message.text = result
                 }
             }
         }
-        button("Sign in") { signIn(false) }
-        button("Register") { signIn(true) }
-        button("Refresh access") {
-            Account.refresh(this, true) { runOnUiThread { accountStatus.text = it } }
+        button(page, "Sign in") { submit(false) }
+        link(page, "Create account") { submit(true) }
+    }
+    private fun home() {
+        text(page, "Home", 28, ink, true)
+        text(page, "Your ride scanning dashboard", 15, muted)
+        gap(page)
+        val scan = panel(page, 0xffe5f5f0.toInt())
+        status = text(scan, "", 18, teal, true)
+        text(scan, "Watch for matching ride offers.", 14, ink)
+        gap(scan, 10)
+        run = button(scan, "Start scanning", teal) {
+            if (!Config.enabled && FastAcceptService.instance == null)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            else if (!Config.enabled && !Account.active())
+                Toast.makeText(this, "Access is inactive. Refresh access in Settings.", Toast.LENGTH_LONG).show()
+            else if (!Config.setEnabled(this, !Config.enabled))
+                Toast.makeText(this, "Save valid ride rules first", Toast.LENGTH_LONG).show()
+            updateStatus()
         }
-        button("Sign out") {
+        gap(page, 18)
+        text(page, "Ride rules", 19, ink, true)
+        val r = Config.rules
+        val card = panel(page)
+        text(card, "Minimum fare    ${r.minFare?.let { "₹${it.toInt()}" } ?: "—"}", 16, ink, true)
+        text(card, "Pickup  ${r.maxPickupKm ?: "—"} km  ·  Trip  ${r.maxTripKm ?: "Any"} km", 14, muted)
+        link(card, "Edit rules") { section = "Ride rules"; render() }
+        gap(page, 18)
+        text(page, "Recent activity", 19, ink, true)
+        val recent = panel(page)
+        text(recent, "View your latest ride activity and latency.", 14, muted)
+        link(recent, "View activity") { section = "Activity"; render() }
+    }
+    private fun updateStatus() {
+        status?.text = when {
+            !Account.active() -> "Access inactive"
+            FastAcceptService.instance == null -> "Accessibility required"
+            Config.enabled -> if (Config.preview) "Preview active" else "Scanning active"
+            else -> "Scanning paused"
+        }
+        run?.text = when {
+            Config.enabled -> "Pause scanning"
+            FastAcceptService.instance == null -> "Enable accessibility"
+            else -> "Start scanning"
+        }
+    }
+    private fun activity() {
+        text(page, "Activity", 28, ink, true)
+        text(page, "Recent ride clicks and latency", 15, muted)
+        gap(page)
+        val list = panel(page)
+        val currentPage = page
+        val loading = text(list, "Loading activity…", 14, muted)
+        fun load() {
+            Account.activity(this) { rows ->
+                runOnUiThread {
+                    if (page !== currentPage) return@runOnUiThread
+                    list.removeAllViews()
+                    if (rows == null) text(list, "Couldn’t load activity.", 15, muted)
+                    else if (rows.length() == 0) text(list, "No ride activity yet.", 15, muted)
+                    else for (i in 0 until rows.length()) {
+                        val row = rows.getJSONObject(i)
+                        val fare = (row.getLong("base_paise") + row.getLong("bonus_paise")) / 100.0
+                        text(list, "₹${"%.2f".format(java.util.Locale.US, fare)}", 20, ink, true)
+                        text(list, "${row.getDouble("pickup_km")} km pickup · ${row.getDouble("trip_km")} km trip", 14, muted)
+                        val latency = if (row.isNull("latency_us")) "—" else "${row.getLong("latency_us") / 1000.0} ms"
+                        text(list, "${if (row.getString("status") == "dispatched") "Click dispatched" else "Click failed"} · $latency", 13, blue)
+                        gap(list, 12)
+                    }
+                    link(list, "Refresh") { load() }
+                }
+            }
+        }
+        load()
+    }
+    private fun settings() {
+        text(page, "Settings", 28, ink, true)
+        text(page, "Preferences and account", 15, muted)
+        gap(page)
+        val rules = panel(page)
+        text(rules, "Ride rules", 18, ink, true)
+        link(rules, "Edit ride rules") { section = "Ride rules"; render() }
+        gap(page)
+        val account = panel(page)
+        text(account, "Account", 18, ink, true)
+        text(account, if (Account.active()) "Access active" else "Access inactive", 14, teal)
+        link(account, "Refresh access") {
+            Account.refresh(this, true) { result -> runOnUiThread { Toast.makeText(this, result, Toast.LENGTH_SHORT).show(); render() } }
+        }
+        gap(page)
+        val diagnostics = panel(page)
+        text(diagnostics, "Diagnostics", 18, ink, true)
+        toggle(diagnostics, "Preview only (no taps)", Config.preview) { Config.setPreview(this, it) }
+        toggle(diagnostics, "Detailed logs", Config.verbose) { Config.setVerbose(this, it) }
+        link(diagnostics, "Copy diagnostic logs") {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("FastAccept logs", LogStore.dump()))
+        }
+        link(diagnostics, "Clear local statistics") { LogStore.clear() }
+        gap(page)
+        link(page, "Sign out") {
             Config.setEnabled(this, false)
             Account.logout(this)
-            accountStatus.text = "Signed out"
+            section = "Home"
+            render()
         }
-        status = label("")
-        button("Open Accessibility Settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        label("Ride rules", 18f, true)
-        val rules = Config.rules
-        val pkg = field("Target package", rules.packageName, false)
-        val minFare = field("Minimum fare (₹)", rules.minFare?.toString())
-        label("Fare includes bonus or base only")
-        val mode = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Total including bonus", "Base fare only"))
-            setSelection(if (rules.fareMode == FareMode.BASE) 1 else 0)
-        }.also { box.addView(it) }
-        val pickup = field("Maximum pickup distance (km)", rules.maxPickupKm?.toString())
-        val minTrip = field("Minimum trip distance (km), optional", rules.minTripKm?.toString())
-        val maxTrip = field("Maximum trip distance (km), optional", rules.maxTripKm?.toString())
-        button("Save rules and pause") {
-            fun optional(field: EditText): Double? {
-                val value = field.text.toString().trim()
-                if (value.isEmpty()) return null
-                return value.toDoubleOrNull() ?: Double.NaN
-            }
-            val value = RideRules(pkg.text.toString().trim(), optional(minFare), optional(pickup),
-                optional(minTrip), optional(maxTrip), if (mode.selectedItemPosition == 1) FareMode.BASE else FareMode.TOTAL)
-            val ok = Config.saveRules(this, value)
-            Toast.makeText(this, if (ok) "Rules saved. Scanning paused." else
-                "Enter a valid package, fare and distances. Minimum cannot exceed maximum.", Toast.LENGTH_LONG).show()
-        }
-        label("Among matching cards, the highest fare wins, then the nearest pickup and shortest trip.")
-        toggle("Preview only (no taps)", Config.preview) { Config.setPreview(this, it) }
-        runButton = button("Start scanning") {
-            if (!Config.enabled && FastAcceptService.instance == null) {
-                Toast.makeText(this, "Enable FastAccept in Accessibility Settings first", Toast.LENGTH_LONG).show()
-            } else if (!Config.enabled && !Account.active()) {
-                Toast.makeText(this, "Sign in with active access first", Toast.LENGTH_LONG).show()
-            } else if (!Config.setEnabled(this, !Config.enabled)) {
-                Toast.makeText(this, "Save valid ride rules first", Toast.LENGTH_LONG).show()
-            }
-        }
-        label("Diagnostics", 18f, true)
-        toggle("Detailed card decisions", Config.verbose) { Config.setVerbose(this, it) }
-        button("Copy Logs") {
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("FastAccept v2 logs", LogStore.dump()))
-        }
-        button("Clear Logs and Statistics") { LogStore.clear() }
-        logs = label("", 11f)
-        setContentView(ScrollView(this).apply { addView(box) })
     }
-
-    override fun onResume() { super.onResume(); Account.refresh(this, true); handler.removeCallbacks(refresh); refresh.run() }
+    private fun toggle(parent: LinearLayout, label: String, checked: Boolean, change: (Boolean) -> Unit) {
+        parent.addView(Switch(this).apply {
+            text = label
+            setTextColor(ink)
+            isChecked = checked
+            setOnCheckedChangeListener { _, value -> change(value) }
+        })
+    }
+    private fun rules() {
+        text(page, "Ride rules", 28, ink, true)
+        val r = Config.rules
+        val number = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        val pkg = field(page, "Target package", r.packageName, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+        val fare = field(page, "Minimum fare (₹)", r.minFare?.toString().orEmpty(), number)
+        val mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Total including bonus", "Base fare only"))
+            setSelection(if (r.fareMode == FareMode.BASE) 1 else 0)
+        }.also { page.addView(it) }
+        val pickup = field(page, "Maximum pickup (km)", r.maxPickupKm?.toString().orEmpty(), number)
+        val minTrip = field(page, "Minimum trip (km, optional)", r.minTripKm?.toString().orEmpty(), number)
+        val maxTrip = field(page, "Maximum trip (km, optional)", r.maxTripKm?.toString().orEmpty(), number)
+        gap(page)
+        button(page, "Save rules and pause") {
+            fun value(e: EditText): Double? {
+                val s = e.text.toString().trim()
+                return if (s.isEmpty()) null else s.toDoubleOrNull() ?: Double.NaN
+            }
+            val rules = RideRules(pkg.text.toString().trim(), value(fare), value(pickup), value(minTrip), value(maxTrip),
+                if (mode.selectedItemPosition == 1) FareMode.BASE else FareMode.TOTAL)
+            if (Config.saveRules(this, rules)) { section = "Home"; render() }
+            else Toast.makeText(this, "Check your fare and distance limits", Toast.LENGTH_LONG).show()
+        }
+        link(page, "Cancel") { section = "Home"; render() }
+    }
+    private val refresh = object : Runnable {
+        override fun run() {
+            updateStatus()
+            handler.postDelayed(this, 1000)
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        Account.refresh(this, true) { runOnUiThread { updateStatus() } }
+        handler.removeCallbacks(refresh)
+        refresh.run()
+    }
     override fun onPause() { handler.removeCallbacks(refresh); super.onPause() }
 }
