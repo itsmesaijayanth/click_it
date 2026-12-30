@@ -29,7 +29,7 @@ object Config {
         private set
     @Volatile var verbose = false
         private set
-    @Volatile var preview = true
+    @Volatile var preview = false
         private set
     @Volatile var revision = 0L
         private set
@@ -41,14 +41,18 @@ object Config {
         val p = prefs(c)
         fun number(key: String) = p.getString(key, null)?.toDoubleOrNull()
         rules = RideRules(
-            p.getString("pkg", null) ?: "com.rapido.rider",
-            number("minFare"), number("maxPickup"), number("minTrip"), number("maxTrip"),
-            if (p.getString("fareMode", null) == "BASE") FareMode.BASE else FareMode.TOTAL
+            minFare = number("minFare"), maxPickupKm = number("maxPickup"),
+            minTripKm = number("minTrip"), maxTripKm = number("maxTrip"),
+            fareMode = if (p.getString("fareMode", null) == "BASE") FareMode.BASE else FareMode.TOTAL
         )
         // v1's enabled flag must never start v2 before rules are configured.
         enabled = false
         verbose = p.getBoolean("verbose", false)
-        preview = p.getBoolean("preview", true)
+        // Preview is optional. Clear the old default once while keeping scanning paused.
+        if (!p.getBoolean("previewDefaultMigrated", false)) {
+            p.edit().putBoolean("preview", false).putBoolean("previewDefaultMigrated", true).apply()
+        }
+        preview = p.getBoolean("preview", false)
         revision++
         loaded = true
     }
@@ -58,7 +62,7 @@ object Config {
         rules = value
         enabled = false
         revision++
-        prefs(c).edit().putString("pkg", value.packageName)
+        prefs(c).edit().remove("pkg")
             .putString("minFare", value.minFare.toString())
             .putString("maxPickup", value.maxPickupKm.toString())
             .putString("minTrip", value.minTripKm?.toString())
