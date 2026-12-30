@@ -2,17 +2,13 @@ services:
   - type: web
     name: fastaccept-api
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r server/requirements.txt
     startCommand: uvicorn app:app --app-dir server --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    disk:
-      name: fastaccept-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: FASTACCEPT_DB
-        value: /var/data/fastaccept.sqlite3
+      - key: DATABASE_URL
+        sync: false
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD
