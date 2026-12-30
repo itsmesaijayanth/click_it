@@ -18,7 +18,7 @@ Open the HTTPS address in a browser and sign in as the administrator. Users can 
 
 ## Android
 
-Build `:app:assemblePerformance` with JDK 17 and Android SDK 34. The APK requires the actual HTTPS server address. Sign in, refresh access, configure ride rules, enable the accessibility service and start scanning. Scanning is paused on process restart. The server is not contacted during click dispatch.
+Build `:app:assemblePerformance` with JDK 17 and Android SDK 34. The APK requires the actual HTTPS server address. The Android app connects to the configured FastAccept server automatically. Sign in, refresh access, configure ride rules, enable the accessibility service and start scanning. Scanning is paused on process restart. The server is not contacted during click dispatch.
 
 The performance build in this workspace uses the local debug signing key for installation. Configure a protected release signing key before distributing to users. The app stores the session token in app-private preferences. Use device security and review token storage for your deployment requirements.
 

@@ -64,15 +64,14 @@ class MainActivity : Activity() {
                 setOnCheckedChangeListener { _, value -> change(value) }
             }.also { box.addView(it) }
 
-        label("FastAccept v3.1", 24f, true)
-        val server = field("Account server HTTPS URL", Account.endpoint(this), false)
+        label("FastAccept v3.2", 24f, true)
         val email = field("Email", "", false)
         val password = field("Password", "", false).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val accountStatus = label(if (Account.active()) "Access active" else "Sign in to check access")
         fun signIn(register: Boolean) {
-            Account.login(this, server.text.toString(), email.text.toString(), password.text.toString(), register) { result ->
+            Account.login(this, email.text.toString(), password.text.toString(), register) { result ->
                 runOnUiThread {
                     password.text.clear()
                     accountStatus.text = result
