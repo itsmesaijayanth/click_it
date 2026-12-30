@@ -74,6 +74,7 @@ class FastAcceptService : AccessibilityService() {
         instance = this
         Config.load(this)
         Account.load(this)
+        Updates.init(this)
         Account.refresh(this, true)
         applyConfig()
     }
@@ -345,7 +346,7 @@ class FastAcceptService : AccessibilityService() {
         val eventNs = batch.entered
         val rules = Config.rules
         val revision = Config.revision
-        if (!rules.valid() || !Config.enabled || !Account.active()) return
+        if (!rules.valid() || !Config.enabled || !Account.active() || Updates.required()) return
         LogStore.started()
         val started = SystemClock.elapsedRealtimeNanos()
         if (previousPackage != rules.packageName) {
@@ -581,7 +582,7 @@ class FastAcceptService : AccessibilityService() {
         }
         val clickStart = SystemClock.elapsedRealtimeNanos()
         val ok = synchronized(Config) {
-            if (stopped || !Config.enabled || Config.preview || !Account.active() || Config.revision != revision) {
+            if (stopped || !Config.enabled || Config.preview || !Account.active() || Updates.required() || Config.revision != revision) {
                 LogStore.record("CONFIG_CHANGED")
                 return
             }

@@ -32,6 +32,7 @@ object Account {
         uploads.scheduleWithFixedDelay({ runCatching { flush(c.applicationContext) } }, 30, 30, TimeUnit.SECONDS)
         loaded = true
     }
+    fun signedIn(c: Context) = prefs(c).getString("token", null) != null
     fun active() = System.currentTimeMillis() < until
     fun endpoint() = SERVER
     private fun request(base: String, path: String, token: String?, body: JSONObject? = null): JSONObject {
@@ -149,6 +150,25 @@ object Account {
         prefs(c).edit().putString("activity_queue", remaining.toString()).commit()
     }
 
+    fun activity(c: Context, done: (org.json.JSONArray?) -> Unit) {
+        val token = prefs(c).getString("token", null) ?: return done(null)
+        val base = endpoint()
+        executor.execute {
+            val rows = runCatching {
+                val url = URL(base + "/activity")
+                val conn = url.openConnection() as HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.instanceFollowRedirects = false
+                try {
+                    conn.setRequestProperty("Authorization", "Bearer $token")
+                    check(conn.responseCode == 200)
+                    org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                } finally { conn.disconnect() }
+            }.getOrNull()
+            done(rows)
+        }
+    }
     @Synchronized fun logout(c: Context) {
         val token = prefs(c).getString("token", null)
         val base = endpoint()
